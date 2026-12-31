@@ -270,9 +270,11 @@ dl { margin: 0; }
 .turns .target { background: #ffe39a; }
 .turns button span { position: relative; line-height: 0; }
 .turns .stays::after { content: "⚓"; position: absolute; right: -2px; bottom: 5px; font-size: 10px; color: var(--ink); }
-.fruits { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; margin: 10px 0; }
+.fruits { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 5px; margin: 10px 0; }
 .fruits button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); font-size: 12.5px; }
 .fruits [aria-pressed=true] { border-color: var(--leaf); box-shadow: 0 0 0 1px var(--leaf); background: #eff4e4; font-weight: 600; }
+.fruits small { font-size: 12px; letter-spacing: 1px; }
+.place p { margin: 6px 0; font-size: 14px; }
 .height { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
 .height input { flex: 1; min-width: 0; }
 .height output { min-width: 48px; font-variant-numeric: tabular-nums; font-weight: 600; }

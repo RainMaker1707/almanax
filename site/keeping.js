@@ -41,7 +41,7 @@ export function until(crop) {
 function draw() {
     const grown = new Map(harvests({ zones: zonesNow(), obstacles: state.garden.obstacles }, state.grid).map((each) => [each.crop.id, each]));
     const isAll = all ?? grown.size === 0;
-    const shown = crops.filter(({ id }) => isAll || grown.has(id));
+    const shown = crops.filter(({ id, ornamental }) => !ornamental && (isAll || grown.has(id)));
     host.replaceChildren(
         el("div", { class: "top" }, el("h1", null, "Conserver ses récoltes"),
             el("div", { class: "switch", role: "group", "aria-label": "Cultures montrées" }, [[false, "Mes cultures"], [true, "Toutes"]].map(([value, label]) =>

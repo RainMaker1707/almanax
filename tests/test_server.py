@@ -8,6 +8,7 @@ from almanax import sky
 from almanax.server import SITE
 
 CROPS = json.loads((SITE / "crops.json").read_text(encoding="utf-8"))
+EATEN = [crop for crop in CROPS if "ornamental" not in crop]
 
 
 def test_the_site_is_only_files_with_addresses_from_where_it_is(client):
@@ -51,7 +52,7 @@ def test_crops_are_complete(crop):
     assert set(crop["friends"] + crop["foes"]) <= ids and not set(crop["friends"]) & set(crop["foes"])
 
 
-@pytest.mark.parametrize("crop", CROPS, ids=lambda crop: crop["id"])
+@pytest.mark.parametrize("crop", EATEN, ids=lambda crop: crop["id"])
 def test_crops_have_a_yield(crop):
     low, high = crop["yield"]
     assert 0 < low < high <= 8 and crop["group"] in ("fruit", "squash", "potato", "root", "leaf", "pod", "berry", "herb", "grain")
@@ -68,7 +69,7 @@ def test_dwarf_forms_are_smaller(crop):
 KEEPING = json.loads((SITE / "keeping.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("crop", CROPS, ids=lambda crop: crop["id"])
+@pytest.mark.parametrize("crop", EATEN, ids=lambda crop: crop["id"])
 def test_each_crop_can_be_kept(crop):
     advice = KEEPING[crop["id"]]
     assert advice["place"] in ("ground", "cellar", "potato", "dry", "warm", "cool", "room", "fridge", "grain")

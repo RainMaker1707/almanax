@@ -60,7 +60,7 @@ function draw() {
         shown.length ? el("div", { class: "tasks" }, TASKS.map(([key, label, help]) => {
             const due = shown.filter((crop) => isDue(crop, key, month));
             return el("section", { class: "card" }, el("h2", null, el("i", { class: `task ${key}` }), label), el("p", { class: "note" }, help),
-                due.length ? el("ul", null, due.map((crop) => el("li", null, picture(crop.id, 30), el("span", null, crop.name, places.has(crop.id) && el("small", null, where(crop, key, month).join(", "))))))
+                due.length ? el("ul", null, due.map((crop) => el("li", null, picture(crop.id, 30), el("span", null, crop.name, places.has(crop.id) && el("small", null, [key === "harvest" && crop.ornamental && "en fleur", ...where(crop, key, month)].filter(Boolean).join(", "))))))
                     : el("p", { class: "none" }, "Rien ce mois-ci."));
         })) : el("p", { class: "card note" }, "Rien n'est planté pour l'instant. Ajoutez des cultures à vos planches, dans le plan."),
         shown.length > 0 && year(shown, now, isDue));
@@ -69,7 +69,7 @@ function draw() {
 function year(shown, now, isDue) {
     const cells = (crop) => MONTHS.map((name, index) => {
         const due = TASKS.filter(([key]) => isDue(crop, key, index + 1));
-        return el("td", { class: index + 1 === month ? "chosen" : "", title: due.length ? `${crop.name}, ${name} : ${due.map(([, label]) => label.toLowerCase()).join(", ")}` : null },
+        return el("td", { class: index + 1 === month ? "chosen" : "", title: due.length ? `${crop.name}, ${name} : ${due.map(([key, label]) => (key === "harvest" && crop.ornamental ? "en fleur" : label.toLowerCase())).join(", ")}` : null },
             TASKS.map(([key]) => el("i", { class: due.some(([each]) => each === key) ? `task ${key}` : "" })), el("span", { class: "hidden" }, due.map(([, label]) => label).join(", ")));
     });
     return el("section", { class: "card year" },

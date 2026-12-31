@@ -7,7 +7,8 @@ import { seasonsOf } from "./seasons.js";
 export const crops = [];
 const byId = new Map();
 const DWARF = ":nain", AFTER = ":apres";
-/** Fruit trees are crops too, but they stand on their own: `tree` is their usual [height, radius] in metres. */
+/** Fruit trees are crops too, but they stand on their own: `tree` is their usual [height, radius] in metres.
+ * What is `ornamental` gives nothing to weigh or to keep: its `harvest` is when it is in flower. */
 export const trees = () => crops.filter(({ tree }) => tree);
 /** What a zone holds is a key: the id of a crop, with ":nain" behind it for its dwarf form, then ":apres" when it comes after
  * the others in the year (see seasons.js). It goes with it from bed to bed. All forms have the same `id`; `key` tells them apart. */
@@ -83,6 +84,13 @@ const PICTURES = {
         + `<ellipse cx="16" cy="5" rx="2.2" ry="3.6" fill="${main}"/>`,
     apple: (main, green) => line("M16 11c0-4 1-6 2-8", "#7d5a41", 2) + shape("M18 7c1-4 5-5 8-4 0 4-4 6-8 4z", green)
         + shape("M16 11c3-3 11-2 11 6 0 7-5 13-8 13-1 0-2-1-3-1s-2 1-3 1c-3 0-8-6-8-13 0-8 8-9 11-6z", main) + shape("M8 17c0-3 2-5 4-5-1 2-2 4-2 7z", "#fff", LIGHT),
+    lemon: (main, green) => shape("M17 7c1-4 5-5 9-4 0 4-5 6-9 4z", green) + `<g transform="rotate(-35 16 18)">${shape("M3 18l3-2c3-8 17-8 20 0l3 2-3 2c-3 8-17 8-20 0z", main)}${shape("M8 16c2-4 6-5 9-5-4 1-6 3-7 6z", "#fff", LIGHT)}</g>`,
+    citrus: (main, green) => dot(16, 18.5, 10.5, main) + shape("M16 9c1-4 5-6 9-5 0 4-5 6-9 5z", green) + dot(16, 10, 1.2, green)
+        + [[12, 15], [19, 16], [14, 21], [20, 22], [10, 20]].map(([x, y]) => dot(x, y, 0.8, "rgba(0,0,0,.16)")).join(""),
+    tulip: (main, green) => line("M16 18v12", green, 2.2) + shape("M15 30C9 28 6 23 6 17c5 2 9 7 9 13zM17 30c6-2 9-7 9-13-5 2-9 7-9 13z", green)
+        + shape("M8 4c3 1 4 3 5 4 1-2 2-4 3-6 1 2 2 4 3 6 1-1 2-3 5-4 1 8-1 16-8 16S7 12 8 4z", main) + line("M13 8c-1 4 0 8 3 11M19 8c1 4 0 8-3 11", "rgba(0,0,0,.14)", 1.1),
+    rose: (main, green) => line("M16 18v12M16 26l-5-3M16 23l5-3", green, 2) + dot(16, 11, 9.5, main) + line("M16 11c0-2 3-2 3 0 0 4-6 4-6 0 0-6 9-6 9 0 0 7-12 8-13 1", "rgba(0,0,0,.24)", 1.5),
+    poppy: (main, middle) => line("M16 18v12M16 27l-5-3", "#5b8d4a") + dot(16, 6.5, 6, main) + dot(9.5, 12, 6, main) + dot(22.5, 12, 6, main) + dot(16, 16.5, 6, main) + dot(16, 11.5, 3.4, middle),
     cherry: (main, green) => line("M10 21C11 12 15 6 21 3C20 10 21 15 22 19", green) + shape("M21 3c-5-2-9 0-10 3 4 2 8 1 10-3z", green)
         + dot(9.5, 23, 6, main) + dot(22.5, 21, 6, main) + dot(7.5, 21, 1.5, "#fff", LIGHT) + dot(20.5, 19, 1.5, "#fff", LIGHT),
     nut: (main, green) => shape("M5 14c2-8 20-8 22 0l-3 4H8z", green) + shape("M7 15c5-3 13-3 18 0 1 7-4 13-9 15-5-2-10-8-9-15z", main) + line("M16 15v12M11 16c0 4 1 7 3 9M21 16c0 4-1 7-3 9", "rgba(0,0,0,.16)", 1.1),

@@ -5,6 +5,7 @@ import { el, MONTHS, number } from "./dom.js";
 import { areaOf } from "./geo.js";
 import { yearOf, zonesNow } from "./rotation.js";
 import { spread } from "./seasons.js";
+import { crownLight } from "./shade.js";
 import { on, state } from "./state.js";
 import { classOf, within } from "./sun.js";
 
@@ -21,12 +22,12 @@ const STARCH_NEEDED = 110;  // kg of potatoes for a person in a year: 300 g a da
 const SHORT = MONTHS.map((name) => name.slice(0, name.startsWith("jui") ? 4 : 3));
 
 /** [{crop, surface, low, high, months}] in kg, one for each crop of the garden. `months` are between low and high.
- * A fruit tree gives by the surface of its crown. The sun that counts for it is above, not the one on the ground. */
+ * A fruit tree gives by the surface of its crown. Its sun is the one of its crown, not of the ground. */
 export function harvests({ zones, obstacles = [] }, grid) {
     const found = new Map();
     for (const zone of zones) {
         const sun = grid && within(grid, zone.points, "season");
-        for (const { crop, season } of planting(zone)) {
+        for (const { crop, season } of planting(zone).filter((each) => !each.crop.ornamental)) {
             const each = found.get(crop.id) ?? { crop: cropOf(crop.id), surface: 0, low: 0, high: 0, months: Array(12).fill(0) };
             const surface = areaOf(zone.points) * season.share;
             const part = (sun ? SUN[fit(crop, classOf(sun.hours))] : 1) * season.gain;
@@ -37,8 +38,10 @@ export function harvests({ zones, obstacles = [] }, grid) {
             found.set(crop.id, each);
         }
     }
-    for (const { crop: id, radius } of obstacles.filter(({ crop }) => crop)) {
-        const crop = cropOf(id), surface = Math.PI * radius * radius, [low, high] = crop.yield;
+    for (const tree of obstacles.filter(({ crop }) => crop)) {
+        const { crop: id, radius } = tree;
+        const crop = cropOf(id), surface = Math.PI * radius * radius;
+        const [low, high] = crop.yield.map((value) => value * (grid ? SUN[fit(crop, classOf(crownLight(tree)))] : 1));
         const each = found.get(id) ?? { crop, surface: 0, low: 0, high: 0, months: Array(12).fill(0) };
         each.surface += surface;
         each.low += surface * low;
@@ -97,7 +100,7 @@ function draw() {
             el("p", { class: "note" }, "Compté en équivalent pommes de terre, d'après l'énergie : 1 kg de blé en vaut environ 4, 1 kg de haricots frais moins d'un demi. "
                 + "Ce qui compte aussi comme légume est dans les deux estimations : elles ne s'additionnent donc pas. Le pain n'est pas dans le besoin, et le tournesol, surtout gras, n'est pas un féculent.")),
         el("p", { class: "note" }, "Ordres de grandeur pour un potager amateur, avec une culture par an sur chaque planche, sauf celles marquées « Après ». Moins de soleil que souhaité réduit la récolte. "
-            + "La météo, la terre et les limaces font le reste. Les arbustes et vivaces ne donnent pleinement qu'après deux ou trois ans, les arbres fruitiers après cinq à dix. Pour eux, l'ombre des voisins n'est pas comptée."),
+            + "La météo, la terre et les limaces font le reste. Les arbustes et vivaces ne donnent pleinement qu'après deux ou trois ans, les arbres fruitiers après cinq à dix."),
     ].filter(Boolean));
 }
 

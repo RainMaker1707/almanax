@@ -6,6 +6,7 @@ import { areaOf } from "./geo.js";
 import { duplicate, light, remove, zoneAt } from "./plan.js";
 import { cropsOf, crowded, exchange, isByHand, proposeAgain, setCrops, setYear, stays, tooSoon, YEARS, yearOf } from "./rotation.js";
 import { runs } from "./seasons.js";
+import { crownLight } from "./shade.js";
 import { change, commit, OBSTACLES, on, select, selected, show, state, touch, ZONES } from "./state.js";
 import { classOf, shares, valuesOf, within } from "./sun.js";
 
@@ -124,7 +125,7 @@ function drawShape() {
             const suits = sun ? fit(crop, classOf(sun.hours)) : null;
             return el("li", null, picture(crop.id, 28), el("span", null, cropOf(crop.id).name, el("small", null, crop.dwarf && `${crop.isDwarf ? "variété naine" : crop.tall}, `, `environ ${number(count, 0)} ${count > 1 ? "plants" : "plant"}`,
                 suits === "bad" || suits === "hot" ? el("em", null, ` · ${FIT[suits].toLowerCase()}`) : null),
-                crop.isAfter && el("small", null, season.turn ? whenOf(season) : "n'a pas le temps de suivre : partage la planche")),
+                crop.isAfter && el("small", null, season.turn ? whenOf(season, crop.ornamental) : "n'a pas le temps de suivre : partage la planche")),
                 (crop.isAfter || season.canFollow) && el("button", { type: "button", class: "form", role: "switch", "aria-checked": String(Boolean(crop.isAfter)), "aria-label": `${cropOf(crop.id).name} : après les autres`,
                     title: crop.isAfter ? "Vient après, sur toute la planche. Touchez pour partager la planche" : "Partage la planche. Touchez pour faire venir cette culture après, sur toute la planche",
                     onclick: () => change(() => setCrops(shape, cropsOf(shape).map((key) => (key === crop.key ? otherTurn(crop) : key)))) }, "Après"),
@@ -139,7 +140,7 @@ function drawShape() {
     ].filter(Boolean));
 }
 
-const whenOf = ({ tasks }) => `${tasks.sow.length ? "semis" : "plantation"} ${months([...tasks.sow, ...tasks.plant])}, récolte ${months(tasks.harvest)}`;
+const whenOf = ({ tasks }, isFlower) => `${tasks.sow.length ? "semis" : "plantation"} ${months([...tasks.sow, ...tasks.plant])}, ${isFlower ? "en fleur" : "récolte"} ${months(tasks.harvest)}`;
 
 /** The year of a bed, a line for each crop: started, growing, harvested. */
 function yearBand(planted) {
@@ -177,6 +178,7 @@ function drawObstacle(shape) {
     const show_ = (event) => { shape.height = Number(event.target.value); text.textContent = `${number(shape.height)} m`; };
     shapeCard.replaceChildren(
         heading(cropOf(shape.crop)?.name ?? kind.label, true),
+        ...(shape.crop && state.months ? [placeOf(shape)] : []),
         ...(shape.kind === "tree" || shape.crop ? [fruits(shape)] : []),
         el("label", { class: "height" }, "Hauteur", el("input", { type: "range", min: 0.5, max: kind.most, step: 0.1, value: shape.height,
             oninput: (event) => { show_(event); touch(); }, onchange: (event) => { show_(event); commit(); } }), text),
@@ -200,7 +202,17 @@ function fruits(shape) {
     });
     return el("div", { class: "fruits", role: "group", "aria-label": "Fruits de cet arbre" },
         [null, ...trees()].map((crop) => el("button", { type: "button", "aria-pressed": String(crop?.id === shape.crop), "data-tree": crop?.id ?? "", onclick: () => choose(crop) },
-            crop && picture(crop.id, 24), crop?.name ?? "Sans fruits")));
+            crop && picture(crop.id, 24), crop?.name ?? "Sans fruits", crop && el("small", null, marksOf(crop)))));
+}
+
+const marksOf = (crop) => crop.sun.map((name) => CLASSES[name].mark).join("");
+
+/** The sun that a fruit tree wants, and the one that it has where it stands. */
+function placeOf(shape) {
+    const crop = cropOf(shape.crop), hours = crownLight(shape), light = classOf(hours), suits = fit(crop, light);
+    return el("div", { class: "place" },
+        el("p", null, "Où le mettre : ", el("b", null, crop.sun.map((name) => `${CLASSES[name].mark} ${CLASSES[name].label.toLowerCase()} (${CLASSES[name].text})`).join(", ou à défaut "))),
+        el("p", null, "Ici : ", el("span", { class: `badge ${light}` }, `${CLASSES[light].mark} ${CLASSES[light].label}, ${number(hours)} h/jour`), " ", el("span", { class: `fit ${suits}` }, FIT[suits])));
 }
 
 /* Three years, bed by bed */
@@ -276,7 +288,7 @@ function cropRow(crop, lit, zone) {
     const suits = lit && fit(crop, lit);
     const button = draggable(el("button", { type: "button", class: "crop", "aria-expanded": String(open.has(crop.id)), "data-crop": crop.id },
         picture(crop.id, 34), el("span", null, crop.name, el("small", null, suits ? el("span", { class: `fit ${suits}` }, FIT[suits]) : crop.family)),
-        el("span", { class: "likes", title: `Aime : ${crop.sun.map((name) => CLASSES[name].label.toLowerCase()).join(", puis ")}` }, crop.sun.map((name) => CLASSES[name].mark).join(""))), {
+        el("span", { class: "likes", title: `Aime : ${crop.sun.map((name) => CLASSES[name].label.toLowerCase()).join(", puis ")}` }, marksOf(crop))), {
         ghost: () => picture(crop.id, 48),
         over: (x, y) => light(x === null ? null : zoneAt(x, y)),
         drop: (x, y) => {
@@ -296,7 +308,7 @@ function cropRow(crop, lit, zone) {
     if (!open.has(crop.id)) {
         return el("div", null, button);
     }
-    const facts = [["Semer au chaud", crop.indoor], ["Semer en place", crop.sow], ["Planter", crop.plant], ["Récolter", crop.harvest]].filter(([, list_]) => list_.length);
+    const facts = [["Semer au chaud", crop.indoor], ["Semer en place", crop.sow], ["Planter", crop.plant], [crop.ornamental ? "En fleur" : "Récolter", crop.harvest]].filter(([, list_]) => list_.length);
     const names = (ids) => ids.map((id) => cropOf(id).name.toLowerCase()).join(", ");
     return el("div", { class: "open" }, button, el("div", { class: "about" },
         el("p", null, crop.tip),

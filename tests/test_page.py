@@ -261,7 +261,7 @@ def test_people_fed_with_starch(page):
 def test_keeping_what_was_harvested(page):
     page.browser.press("Conservation")
     page.browser.wait_for("botulisme")
-    assert page.browser.run("document.querySelectorAll('[data-keep]').length") == page.browser.run("import('/crops.js').then(({ crops }) => crops.length)")
+    assert page.browser.run("document.querySelectorAll('[data-keep]').length") == page.browser.run("import('/crops.js').then(({ crops }) => crops.filter((crop) => !crop.ornamental).length)")
     put(page, """garden.zones = [{ id: 'a', kind: 'bed', name: 'A', crops: ['pomme-de-terre', 'poireau'], points: [[0, 0], [5, 0], [5, 2], [0, 2]] }]""")
     page.browser.wait_for("Au potager, en place")
     assert page.browser.run("[...document.querySelectorAll('[data-keep]')].map((each) => each.dataset.keep)") == ["poireau", "pomme-de-terre"]
@@ -426,3 +426,31 @@ def test_a_fruit_tree_makes_shade_and_gives_fruit(page):
     page.browser.wait_for("1 arbre")
     # it is not something to plant in a bed
     assert page.browser.run("[document.querySelectorAll('[data-crop=tomate]').length, document.querySelectorAll('[data-crop=pommier]').length]") == [1, 0]
+
+
+def test_a_fruit_tree_says_which_sun_it_wants_and_has(page):
+    put(page, """garden.outline = [[-15, -10], [15, -10], [15, 10], [-15, 10]]; garden.heading = 0;
+        const tree = (id, x, crop) => ({ id, kind: 'fruitier', crop, height: 4, radius: 1.5, points: [[x, 0]] });
+        garden.obstacles = [tree('a', 10, 'cerisier'), tree('b', -10, 'cerisier'), ...[[-15, -8, -5, -2], [-15, -8, -12, 6], [-8, -8, -5, 6]].map(([a, b, c, d], i) => ({ id: 'h' + i, kind: 'house', height: 15, points: [[a, b], [c, b], [c, d], [a, d]] }))]""")
+    page.wait("import('/state.js').then(({ state }) => state.grid)")
+    sun = page.browser.run("Promise.all([import('/shade.js'), import('/state.js')]).then(([s, { state }]) => state.garden.obstacles.slice(0, 2).map(s.crownLight))")
+    assert sun[0] > 6 > 3 > sun[1], "its own leaves are not counted, the houses around the other are"
+    page.run("all.select('a')")
+    text = "document.querySelector('.place').innerText"
+    assert "ensoleillé (6 h et plus)" in page.browser.run(text) and "Idéal" in page.browser.run(text)
+    page.run("all.select('b')")
+    assert "Pas assez de soleil" in page.browser.run(text)
+    low = page.browser.run("Promise.all([import('/harvest.js'), import('/state.js')]).then(([h, { state }]) => state.garden.obstacles.slice(0, 2).map((tree) => h.harvests({ zones: [], obstacles: [tree] }, state.grid)[0].low))")
+    assert low[1] == pytest.approx(low[0] / 2)
+
+
+def test_flowers_bloom_and_are_not_weighed(page):
+    beds(page, ["tulipe", "rosier", "coquelicot"], ["ail"])
+    assert page.browser.run("Promise.all([import('/harvest.js'), import('/state.js')]).then(([h, { state }]) => h.harvests(state.garden, null).map(({ crop }) => crop.id))") == ["ail"]
+    page.browser.press("Calendrier")
+    page.browser.press("avril")
+    page.browser.wait_for("en fleur, Planche 0")
+    page.browser.press("Récoltes")
+    page.browser.press("Conservation")
+    page.browser.press("Toutes")
+    assert "Tulipe" not in page.browser.run("document.getElementById('keeping').innerText")
