@@ -8,7 +8,7 @@ python Almanax             # depuis le dossier parent, ou : python .
 
 Puis ouvrir http://localhost:8050. Python 3.10 ou plus suffit, il n'y a rien à installer. `--port` change le port.
 
-Le site marche aussi sur téléphone : un doigt déplace le plan, deux doigts zooment. Toucher une planche la choisit, on peut alors la déplacer. Une culture se maintient, puis se glisse.
+Le site marche aussi sur téléphone : un doigt déplace le plan, deux doigts zooment. Toucher une planche la choisit : on peut alors la déplacer, et une petite barre permet de la copier, de la supprimer ou d'ouvrir ses cultures. Le panneau se replie en le glissant vers le bas. Une culture se maintient, puis se glisse.
 
 ## Où est le jardin
 
@@ -37,8 +37,9 @@ Une mise à jour : copier de nouveau `site/`. Les jardins des visiteurs ne sont 
 1. **Contour** : tirer un rectangle, ou cliquer à chaque angle.
 2. **Orientation** : tourner la rose des vents.
 3. **Zones** : planches, serre, petits fruits, allées… dessinées, ou glissées sur le plan.
-4. **Ce qui fait de l'ombre** : maison, mur, haie, arbres, avec leur hauteur.
+4. **Ce qui fait de l'ombre** : maison, mur, haie, arbres, avec leur hauteur. Un grillage, lui, laisse passer le soleil. Un arbre peut porter des fruits : ils comptent dans les récoltes, le calendrier et la conservation.
 5. **Cultures** : glissées sur les planches. Les mieux adaptées au soleil de la zone viennent d'abord. Haricots, pois, tomates et capucines ont un bouton « Nain » une fois sur la planche.
+   Plusieurs cultures se partagent la planche. Avec le bouton « Après », une culture vient à la suite des autres dans la même année et a toute la planche : son semis peut se faire pendant la récolte de la précédente, mais chacune pousse seule (`site/seasons.js`).
 6. **Rotation** : les deux années suivantes sont proposées d'après la première, et se changent à la main. Les vivaces restent en place.
 7. **Calendrier** : quoi semer, planter et récolter chaque mois.
 8. **Récoltes** : les kilos attendus, par type et par mois, et combien de personnes ils nourrissent en légumes et en féculents.

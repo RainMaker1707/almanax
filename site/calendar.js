@@ -3,7 +3,8 @@
 import { cropOf, crops, picture } from "./crops.js";
 import { el, MONTHS } from "./dom.js";
 import { yearOf, zonesNow } from "./rotation.js";
-import { on } from "./state.js";
+import { seasonsOf } from "./seasons.js";
+import { on, state } from "./state.js";
 
 const TASKS = [["indoor", "Semer au chaud", "Sous abri, à l'intérieur ou en serre chauffée"], ["sow", "Semer en place", "Directement au potager"],
     ["plant", "Planter", "Repiquer les plants, mettre en terre"], ["harvest", "Récolter", "C'est mûr"]];
@@ -32,12 +33,21 @@ export function start(element) {
 function draw() {
     const places = new Map();
     for (const zone of zonesNow()) {
-        for (const { id } of zone.crops.map(cropOf)) {
-            places.set(id, [...(places.get(id) ?? []), zone.name]);
-        }
+        const grown = zone.crops.map(cropOf);
+        seasonsOf(grown).forEach(({ tasks }, index) => {
+            const { id } = grown[index];
+            places.set(id, [...(places.get(id) ?? []), { name: zone.name, tasks }]);
+        });
+    }
+    for (const { crop } of state.garden.obstacles) {
+        const count = state.garden.obstacles.filter((each) => each.crop === crop).length;
+        crop && places.set(crop, [{ name: `${count} ${count > 1 ? "arbres" : "arbre"}`, tasks: cropOf(crop) }]);
     }
     const isAll = all ?? places.size === 0;
     const shown = crops.filter(({ id }) => isAll || places.has(id));
+    // In the garden, a crop that comes after another has its own dates
+    const where = ({ id }, key, when) => (places.get(id) ?? []).filter(({ tasks }) => tasks[key].includes(when)).map(({ name }) => name);
+    const isDue = (crop, key, when) => (places.has(crop.id) ? where(crop, key, when).length > 0 : crop[key].includes(when));
     const now = new Date().getMonth() + 1;
     host.replaceChildren(
         el("div", { class: "top" },
@@ -48,17 +58,17 @@ function draw() {
             type: "button", "aria-pressed": String(month === index + 1), class: index + 1 === now ? "now" : "", onclick: () => { month = index + 1; draw(); } }, name))),
         el("p", { class: "advice" }, NOTES[month]),
         shown.length ? el("div", { class: "tasks" }, TASKS.map(([key, label, help]) => {
-            const due = shown.filter((crop) => crop[key].includes(month));
+            const due = shown.filter((crop) => isDue(crop, key, month));
             return el("section", { class: "card" }, el("h2", null, el("i", { class: `task ${key}` }), label), el("p", { class: "note" }, help),
-                due.length ? el("ul", null, due.map((crop) => el("li", null, picture(crop.id, 30), el("span", null, crop.name, places.has(crop.id) && el("small", null, places.get(crop.id).join(", "))))))
+                due.length ? el("ul", null, due.map((crop) => el("li", null, picture(crop.id, 30), el("span", null, crop.name, places.has(crop.id) && el("small", null, where(crop, key, month).join(", "))))))
                     : el("p", { class: "none" }, "Rien ce mois-ci."));
         })) : el("p", { class: "card note" }, "Rien n'est planté pour l'instant. Ajoutez des cultures à vos planches, dans le plan."),
-        shown.length > 0 && year(shown, now));
+        shown.length > 0 && year(shown, now, isDue));
 }
 
-function year(shown, now) {
+function year(shown, now, isDue) {
     const cells = (crop) => MONTHS.map((name, index) => {
-        const due = TASKS.filter(([key]) => crop[key].includes(index + 1));
+        const due = TASKS.filter(([key]) => isDue(crop, key, index + 1));
         return el("td", { class: index + 1 === month ? "chosen" : "", title: due.length ? `${crop.name}, ${name} : ${due.map(([, label]) => label.toLowerCase()).join(", ")}` : null },
             TASKS.map(([key]) => el("i", { class: due.some(([each]) => each === key) ? `task ${key}` : "" })), el("span", { class: "hidden" }, due.map(([, label]) => label).join(", ")));
     });

@@ -1,10 +1,11 @@
 /* The side of the plan: how much sun there is, what is selected, and what can grow there. */
 
-import { crops, cropOf, fit, FIT, otherForm, picture, planting } from "./crops.js";
+import { crops, cropOf, fit, FIT, otherForm, otherTurn, picture, planting, trees } from "./crops.js";
 import { draggable, el, isTouch, menu, MONTHS, number, say } from "./dom.js";
 import { areaOf } from "./geo.js";
 import { duplicate, light, remove, zoneAt } from "./plan.js";
 import { cropsOf, crowded, exchange, isByHand, proposeAgain, setCrops, setYear, stays, tooSoon, YEARS, yearOf } from "./rotation.js";
+import { runs } from "./seasons.js";
 import { change, commit, OBSTACLES, on, select, selected, show, state, touch, ZONES } from "./state.js";
 import { classOf, shares, valuesOf, within } from "./sun.js";
 
@@ -111,7 +112,7 @@ function drawShape() {
     const name = el("input", { class: "name", value: shape.name, maxlength: 40, "aria-label": "Nom de la zone",
         oninput: () => { shapeCard.dataset.live = "1"; shape.name = name.value; touch(); }, onchange: () => { delete shapeCard.dataset.live; shape.name = name.value.trim() || kind.label; commit(); } });
     const planted = kind.grows ? planting({ ...shape, crops: cropsOf(shape) }) : [];
-    const foes = planted.flatMap(({ crop }, index) => planted.slice(index + 1).filter((other) => crop.foes.includes(other.crop.id) || other.crop.foes.includes(crop.id))
+    const foes = planted.flatMap(({ crop, season }, index) => planted.slice(index + 1).filter((other) => other.season.turn === season.turn && (crop.foes.includes(other.crop.id) || other.crop.foes.includes(crop.id)))
         .map((other) => `${crop.name} et ${other.crop.name.toLowerCase()} se gênent : mieux vaut les séparer.`));
     shapeCard.replaceChildren(...[
         heading(name, true),
@@ -119,18 +120,46 @@ function drawShape() {
             `${CLASSES[classOf(sun.hours)].mark} ${CLASSES[classOf(sun.hours)].label}, ${number(sun.hours)} h/jour`)),
         sun && monthly(sun.months),
         kind.grows && el("h3", null, `Plantations ${yearOf()}`),
-        kind.grows && (planted.length ? el("ul", { class: "planted" }, planted.map(({ crop, count }) => {
+        kind.grows && (planted.length ? el("ul", { class: "planted" }, planted.map(({ crop, count, season }) => {
             const suits = sun ? fit(crop, classOf(sun.hours)) : null;
             return el("li", null, picture(crop.id, 28), el("span", null, cropOf(crop.id).name, el("small", null, crop.dwarf && `${crop.isDwarf ? "variété naine" : crop.tall}, `, `environ ${number(count, 0)} ${count > 1 ? "plants" : "plant"}`,
-                suits === "bad" || suits === "hot" ? el("em", null, ` · ${FIT[suits].toLowerCase()}`) : null)),
+                suits === "bad" || suits === "hot" ? el("em", null, ` · ${FIT[suits].toLowerCase()}`) : null),
+                crop.isAfter && el("small", null, season.turn ? whenOf(season) : "n'a pas le temps de suivre : partage la planche")),
+                (crop.isAfter || season.canFollow) && el("button", { type: "button", class: "form", role: "switch", "aria-checked": String(Boolean(crop.isAfter)), "aria-label": `${cropOf(crop.id).name} : après les autres`,
+                    title: crop.isAfter ? "Vient après, sur toute la planche. Touchez pour partager la planche" : "Partage la planche. Touchez pour faire venir cette culture après, sur toute la planche",
+                    onclick: () => change(() => setCrops(shape, cropsOf(shape).map((key) => (key === crop.key ? otherTurn(crop) : key)))) }, "Après"),
                 crop.dwarf && el("button", { type: "button", class: "form", role: "switch", "aria-checked": String(Boolean(crop.isDwarf)), "aria-label": `${cropOf(crop.id).name} : variété naine`,
                     title: crop.isDwarf ? `Variété naine. Touchez pour la prendre ${crop.tall}` : `Variété ${crop.tall}. Touchez pour la prendre naine`,
                     onclick: () => change(() => setCrops(shape, cropsOf(shape).map((key) => (key === crop.key ? otherForm(crop) : key)))) }, "Nain"),
                 el("button", { type: "button", class: "plain", "aria-label": `Retirer ${crop.name}`, title: "Retirer", onclick: () => change(() => setCrops(shape, cropsOf(shape).filter((key) => key !== crop.key))) }, "✕"));
         })) : el("p", { class: "note" }, isTouch ? "Rien encore. Touchez une culture ci-dessous, puis « Planter »." : "Rien encore. Glissez une culture d'en dessous jusqu'à cette zone.")),
+        planted.length > 0 && yearBand(planted),
         ...(kind.grows ? tooSoon(shape) : []).map(({ family, years }) => el("p", { class: "warning" }, `${family} : déjà ici ${years === 1 ? "l'année d'avant" : `il y a ${years} ans`}. Mieux vaut attendre trois à quatre ans.`)),
         ...foes.map((text) => el("p", { class: "warning" }, text)),
     ].filter(Boolean));
+}
+
+const whenOf = ({ tasks }) => `${tasks.sow.length ? "semis" : "plantation"} ${months([...tasks.sow, ...tasks.plant])}, récolte ${months(tasks.harvest)}`;
+
+/** The year of a bed, a line for each crop: started, growing, harvested. */
+function yearBand(planted) {
+    const kinds = { sow: "Semer", plant: "Planter", growing: "Pousse", harvest: "Récolter" };
+    const isTurning = planted.some(({ season }) => season.turn);
+    return el("figure", { class: "band" },
+        planted.toSorted((a, b) => a.season.turn - b.season.turn).map(({ crop, season: { turn, tasks, growing } }) => {
+            // One after the other: only what follows in this year, not the winter before nor what is planted for the next one
+            const first = Math.min(...tasks.sow, ...tasks.plant), last = Math.max(...tasks.harvest);
+            const isShown = (month) => !isTurning || (turn ? month >= first : month <= last);
+            const has = Object.fromEntries(Object.entries({ ...tasks, growing: growing.filter((month) => ![...tasks.sow, ...tasks.plant].includes(month)) })
+                .filter(([kind]) => kinds[kind]).map(([kind, list_]) => [kind, list_.filter(isShown)]));
+            return el("div", { class: "line", role: "img", "aria-label": `${crop.name} : ${["sow", "plant", "harvest"].filter((kind) => has[kind].length).map((kind) => `${kinds[kind].toLowerCase()} ${months(has[kind])}`).join(", ")}` },
+                picture(crop.id, 20), MONTHS.map((name, index) => {
+                    const now = Object.keys(kinds).filter((kind) => has[kind].includes(index + 1));
+                    return el("span", { title: now.length ? `${crop.name}, ${name} : ${now.map((kind) => kinds[kind].toLowerCase()).join(", ")}` : null }, now.map((kind) => el("i", { class: `task ${kind}` })));
+                }));
+        }),
+        el("div", { class: "line", "aria-hidden": "true" }, el("span"), MONTHS.map((name) => el("small", null, name[0].toUpperCase()))),
+        el("figcaption", null, Object.entries(kinds).map(([kind, label]) => el("span", null, el("i", { class: `task ${kind}` }), label))));
 }
 
 function heading(title, canCopy) {
@@ -147,12 +176,31 @@ function drawObstacle(shape) {
     const text = el("output", null, `${number(shape.height)} m`);
     const show_ = (event) => { shape.height = Number(event.target.value); text.textContent = `${number(shape.height)} m`; };
     shapeCard.replaceChildren(
-        heading(kind.label, true),
+        heading(cropOf(shape.crop)?.name ?? kind.label, true),
+        ...(shape.kind === "tree" || shape.crop ? [fruits(shape)] : []),
         el("label", { class: "height" }, "Hauteur", el("input", { type: "range", min: 0.5, max: kind.most, step: 0.1, value: shape.height,
             oninput: (event) => { show_(event); touch(); }, onchange: (event) => { show_(event); commit(); } }), text),
-        el("p", { class: "note" }, shape.kind === "tree" ? "Un arbre à feuilles laisse passer un peu de lumière l'été, et davantage l'hiver. Tirez le point pour élargir sa couronne."
+        ...(["fence", "mesh"].includes(shape.kind) ? [el("button", { type: "button", class: "form", role: "switch", "aria-checked": String(Boolean(kind.isClear)),
+            onclick: () => change(() => { shape.kind = kind.isClear ? "fence" : "mesh"; }) }, "Grillage, laisse passer le soleil")] : []),
+        el("p", { class: "note" }, kind.isClear ? "Comme un grillage à poules : il ne fait pas d'ombre." : shape.crop ? cropOf(shape.crop).tip : shape.kind === "tree" ? "Un arbre à feuilles laisse passer un peu de lumière l'été, et davantage l'hiver. Tirez le point pour élargir sa couronne."
             : shape.radius ? "Il garde ses aiguilles : son ombre reste la même toute l'année. Tirez le point pour l'élargir."
                 : "Son ombre est comptée dans l'ensoleillement."));
+}
+
+/** Which fruit a tree gives. It takes the usual size of its kind, unless someone has changed its size. */
+function fruits(shape) {
+    const isUsual = ([height, radius]) => shape.height === height && shape.radius === radius;
+    const choose = (crop) => change(() => {
+        const usual = cropOf(shape.crop)?.tree ?? [OBSTACLES[shape.kind].height, OBSTACLES[shape.kind].radius];
+        if (crop && isUsual(usual)) {
+            [shape.height, shape.radius] = crop.tree;
+        }
+        shape.kind = crop ? "fruitier" : "tree";
+        crop ? shape.crop = crop.id : delete shape.crop;
+    });
+    return el("div", { class: "fruits", role: "group", "aria-label": "Fruits de cet arbre" },
+        [null, ...trees()].map((crop) => el("button", { type: "button", "aria-pressed": String(crop?.id === shape.crop), "data-tree": crop?.id ?? "", onclick: () => choose(crop) },
+            crop && picture(crop.id, 24), crop?.name ?? "Sans fruits")));
 }
 
 /* Three years, bed by bed */
@@ -200,28 +248,13 @@ function cell(zone, index) {
 const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const months = (list_) => runs(list_).map(([first, last]) => (first === last ? MONTHS[first - 1] : `${MONTHS[first - 1]} à ${MONTHS[last - 1]}`)).join(", ");
 
-/** [10, 11, 12, 1, 2] -> [[10, 2]]: winter goes on to the next year. */
-export function runs(list_) {
-    const has = new Set(list_);
-    if (has.size === 12) {
-        return [[1, 12]];
-    }
-    return [...has].filter((month) => !has.has(month === 1 ? 12 : month - 1)).sort((a, b) => a - b).map((first) => {
-        let last = first;
-        while (has.has(last % 12 + 1)) {
-            last = last % 12 + 1;
-        }
-        return [first, last];
-    });
-}
-
 function drawCrops() {
     const zone = selected();
     const grows = zone && ZONES[zone.kind]?.grows && state.garden.zones.includes(zone);
     const sun = grows && state.grid ? within(state.grid, zone.points, "season") : null;
     const lit = sun && classOf(sun.hours);
     const order = ["best", "good", "hot", "bad"];
-    const found = crops.filter(({ name, family }) => plain(`${name} ${family}`).includes(plain(wanted.trim())));
+    const found = crops.filter(({ name, family, tree }) => !tree && plain(`${name} ${family}`).includes(plain(wanted.trim())));
     if (lit) {
         found.sort((a, b) => order.indexOf(fit(a, lit)) - order.indexOf(fit(b, lit)));
     }

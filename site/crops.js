@@ -2,14 +2,19 @@
 
 import { ask, svg } from "./dom.js";
 import { areaOf, contains, distance } from "./geo.js";
+import { seasonsOf } from "./seasons.js";
 
 export const crops = [];
 const byId = new Map();
-const DWARF = ":nain";
-/** What a zone holds is a key: the id of a crop, with ":nain" behind it for its dwarf form. It goes with it from bed to bed.
- * Both forms have the same `id`; `key` tells them apart. */
+const DWARF = ":nain", AFTER = ":apres";
+/** Fruit trees are crops too, but they stand on their own: `tree` is their usual [height, radius] in metres. */
+export const trees = () => crops.filter(({ tree }) => tree);
+/** What a zone holds is a key: the id of a crop, with ":nain" behind it for its dwarf form, then ":apres" when it comes after
+ * the others in the year (see seasons.js). It goes with it from bed to bed. All forms have the same `id`; `key` tells them apart. */
 export const cropOf = (key) => byId.get(key);
-export const otherForm = ({ id, isDwarf }) => (isDwarf ? id : id + DWARF);
+const keyOf = (id, isDwarf, isAfter) => id + (isDwarf ? DWARF : "") + (isAfter ? AFTER : "");
+export const otherForm = ({ id, isDwarf, isAfter }) => keyOf(id, !isDwarf, isAfter);
+export const otherTurn = ({ id, isDwarf, isAfter }) => keyOf(id, isDwarf, !isAfter);
 
 export async function loadCrops() {
     crops.push(...await ask("crops.json"));
@@ -17,9 +22,10 @@ export async function loadCrops() {
     const symbols = svg("svg", { class: "symbols", "aria-hidden": "true" });
     for (const crop of crops) {
         crop.key = crop.id;
-        byId.set(crop.id, crop);
-        if (crop.dwarf) {
-            byId.set(crop.id + DWARF, { ...crop, ...crop.dwarf, key: crop.id + DWARF, isDwarf: true });
+        const dwarf = crop.dwarf && { ...crop, ...crop.dwarf, key: keyOf(crop.id, true), isDwarf: true };
+        for (const form of [crop, dwarf].filter(Boolean)) {
+            byId.set(form.key, form);
+            byId.set(form.key + AFTER, { ...form, key: form.key + AFTER, isAfter: true });
         }
         const symbol = svg("symbol", { id: `crop-${crop.id}`, viewBox: "0 0 32 32" });
         symbol.innerHTML = PICTURES[crop.icon.kind](crop.icon.main, crop.icon.second);     // from our own file only
@@ -75,6 +81,11 @@ const PICTURES = {
     wheat: (main, dark) => line("M16 31V8", dark, 1.6) + line("M16 6V1M12 8L10 2M20 8l2-6", dark, 1) + [7, 11.5, 16, 20.5].map((y) => [-1, 1]
         .map((side) => `<ellipse cx="${16 + side * 3.6}" cy="${y + 1}" rx="2.4" ry="4" fill="${main}" transform="rotate(${side * 28} ${16 + side * 3.6} ${y + 1})"/>`).join("")).join("")
         + `<ellipse cx="16" cy="5" rx="2.2" ry="3.6" fill="${main}"/>`,
+    apple: (main, green) => line("M16 11c0-4 1-6 2-8", "#7d5a41", 2) + shape("M18 7c1-4 5-5 8-4 0 4-4 6-8 4z", green)
+        + shape("M16 11c3-3 11-2 11 6 0 7-5 13-8 13-1 0-2-1-3-1s-2 1-3 1c-3 0-8-6-8-13 0-8 8-9 11-6z", main) + shape("M8 17c0-3 2-5 4-5-1 2-2 4-2 7z", "#fff", LIGHT),
+    cherry: (main, green) => line("M10 21C11 12 15 6 21 3C20 10 21 15 22 19", green) + shape("M21 3c-5-2-9 0-10 3 4 2 8 1 10-3z", green)
+        + dot(9.5, 23, 6, main) + dot(22.5, 21, 6, main) + dot(7.5, 21, 1.5, "#fff", LIGHT) + dot(20.5, 19, 1.5, "#fff", LIGHT),
+    nut: (main, green) => shape("M5 14c2-8 20-8 22 0l-3 4H8z", green) + shape("M7 15c5-3 13-3 18 0 1 7-4 13-9 15-5-2-10-8-9-15z", main) + line("M16 15v12M11 16c0 4 1 7 3 9M21 16c0 4-1 7-3 9", "rgba(0,0,0,.16)", 1.1),
     flower: (main, middle) => line("M16 18v12M16 27l-5-3", "#5b8d4a") + [0, 60, 120, 180, 240, 300]
         .map((turn) => `<ellipse cx="16" cy="6" rx="4" ry="5" fill="${main}" transform="rotate(${turn} 16 12)"/>`).join("") + dot(16, 12, 3.6, middle),
 };
@@ -87,7 +98,8 @@ export function fit(crop, light) {
     return rank === 0 ? "best" : rank > 0 ? "good" : light === "sun" ? "hot" : "bad";
 }
 
-/** Each crop of a zone gets the same part of it, across its longest side: where its plants are, and how many fit. */
+/** The crops of a zone drawn side by side, across its longest side: where the plants are. `count` is how many fit in the part
+ * of the zone that each has in its `season`: all of it when it doesn't share it. */
 export function planting({ points, crops: grown }) {
     if (!grown?.length) {
         return [];
@@ -99,9 +111,9 @@ export function planting({ points, crops: grown }) {
     const local = points.map(([x, y]) => [x * along[0] + y * along[1], y * along[0] - x * along[1]]);
     const [[left, right], [bottom, top]] = [0, 1].map((axis) => [Math.min(...local.map((p) => p[axis])), Math.max(...local.map((p) => p[axis]))]);
     const part = (right - left) / grown.length;
-    const surface = areaOf(points) / grown.length;
-    return grown.map((id, index) => {
-        const crop = cropOf(id);
+    const seasons = seasonsOf(grown.map(cropOf));
+    return grown.map((key, index) => {
+        const crop = cropOf(key), season = seasons[index], surface = areaOf(points) * season.share;
         const [row, gap] = [crop.row / 100, crop.gap / 100];
         const count = Math.max(1, Math.floor(surface / (row * gap)));
         // Radishes stand every 4 cm: beyond some forty pictures, one stands for several plants
@@ -118,6 +130,6 @@ export function planting({ points, crops: grown }) {
                 }
             }
         }
-        return { crop, count, places, size: Math.max(0.16, Math.min(0.9, part / columns, (top - bottom) / rows) * 0.92) };
+        return { crop, season, count, places, size: Math.max(0.16, Math.min(0.9, part / columns, (top - bottom) / rows) * 0.92) };
     });
 }

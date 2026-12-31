@@ -379,3 +379,50 @@ def test_a_crop_on_a_bed_can_be_dwarf(page):
     assert page.run("garden.zones[0].crops[0]") == "haricot-beurre"
     page.browser.run("document.querySelector('.planted [aria-label^=Retirer]').click()")
     assert page.run("garden.zones[0].crops") == ["courgette", "oignon"]
+
+
+def test_the_sun_goes_through_chicken_wire(page):
+    """Hours are the same with it as with nothing. A fence that is there becomes one with its switch."""
+    put(page, """garden.outline = [[-6, -5], [6, -5], [6, 5], [-6, 5]]; garden.heading = 0; garden.obstacles = [];""")
+    hours = "Math.round(state.grid.values('season').reduce((sum, each) => sum + each, 0))"
+    free = page.run(hours)
+    put(page, "garden.obstacles = [{ id: 'f', kind: 'fence', height: 3, width: 0.1, points: [[-6, -2], [6, -2]] }]")
+    assert page.run(hours) < free - 100
+    page.run("all.select('f')")
+    page.click(page.middle("#shape-card [role=switch]"))
+    page.wait(f"import('/state.js').then(({{ state }}) => {hours} === {free})")
+    assert page.saved()["obstacles"][0]["kind"] == "mesh"
+    page.open()
+    assert page.run("garden.obstacles[0].kind") == "mesh" and page.run("state.solids.length") == 0
+    page.key("Escape")
+    page.tool("mesh")
+    page.drag(page.at(-5, 3), page.at(5, 3))
+    assert page.run("garden.obstacles.map(({ kind, height }) => [kind, height])") == [["mesh", 3], ["mesh", 1.2]]
+
+
+def test_a_fruit_tree_makes_shade_and_gives_fruit(page):
+    outline(page)
+    page.tool("fruitier")
+    page.click(page.at(0, 0))
+    assert page.run("garden.obstacles.map(({ kind, crop, height, radius }) => [kind, crop, height, radius])") == [["fruitier", "pommier", 4, 2]]
+    assert page.run("state.solids.length") == 1
+    page.click(page.middle("[data-tree=noyer]"))
+    assert page.saved()["obstacles"][0] | {"id": 0, "points": 0} == {"id": 0, "points": 0, "kind": "fruitier", "crop": "noyer", "height": 12, "radius": 5}
+    page.click(page.middle("[data-tree='']"))
+    assert page.run("[garden.obstacles[0].kind, garden.obstacles[0].crop ?? null, garden.obstacles[0].radius]") == ["tree", None, 5]
+    # a tree that is already there keeps its size
+    page.click(page.middle("[data-tree=pommier]"))
+    assert page.run("[garden.obstacles[0].kind, garden.obstacles[0].radius]") == ["fruitier", 5]
+    page.open()
+    assert page.run("garden.obstacles[0].crop") == "pommier"
+    total = page.browser.run("Promise.all([import('/harvest.js'), import('/state.js')]).then(([h, { state }]) => h.harvests(state.garden, null).map(({ low, months }) => [low, months.map((each) => each > 0)]))")
+    assert total[0][0] == pytest.approx(25 * 3.14159 * 2.5, rel=0.01) and [index + 1 for index, has in enumerate(total[0][1]) if has] == [8, 9, 10]
+    page.browser.press("Récoltes")
+    page.browser.wait_for("Pommier")
+    page.browser.press("Conservation")
+    page.browser.wait_for("Pommier")
+    page.browser.press("Calendrier")
+    page.browser.press("septembre")
+    page.browser.wait_for("1 arbre")
+    # it is not something to plant in a bed
+    assert page.browser.run("[document.querySelectorAll('[data-crop=tomate]').length, document.querySelectorAll('[data-crop=pommier]').length]") == [1, 0]

@@ -37,6 +37,9 @@
     <p class="note">Il est gardé dans ce navigateur, sur cet appareil seulement. Effacer les données du navigateur l'efface aussi : gardez-en une copie dans un fichier. Ce fichier sert aussi à passer le jardin d'un appareil à l'autre.</p>
     <button type="button" id="file-save" class="main">Enregistrer dans un fichier</button>
     <button type="button" id="file-open" class="main">Ouvrir un fichier</button>
+    <h2>Recommencer</h2>
+    <p class="note">Si vous voulez garder le jardin actuel, enregistrez-le d'abord.</p>
+    <button type="button" id="garden-new" class="main">Nouveau jardin</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
 </section>
 <section id="turn-card" class="card" aria-label="Rotation sur 3 ans" hidden></section>
@@ -64,6 +67,7 @@
         </div>
     </div>
     <aside id="panel" aria-label="Soleil et cultures"></aside>
+    <div id="chosen" role="group" aria-label="Ce qui est choisi"></div>
     <div id="sheets" role="group" aria-label="Sous le plan">
         <button type="button" data-sheet="tools" aria-pressed="false">＋ Ajouter</button>
         <button type="button" data-sheet="panel" aria-pressed="false">Soleil et cultures</button>

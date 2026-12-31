@@ -1,10 +1,10 @@
 /* The plan: drawing the garden, moving what is on it, and showing its sun. In SVG, in metres. */
 
 import { planting } from "./crops.js";
-import { el, isTouch, number, svg } from "./dom.js";
+import { el, isTouch, number, say, svg } from "./dom.js";
 import { areaOf, boxOf, contains, distance, middleOf, round, turned } from "./geo.js";
 import { cropsOf } from "./rotation.js";
-import { change, commit, newId, OBSTACLES, on, revert, select, selected, setTool, state, touch, ZONES } from "./state.js";
+import { change, commit, newId, OBSTACLES, on, revert, select, selected, setTool, state, touch, undo, ZONES } from "./state.js";
 import { classOf, FULL, HALF, shadowPath, sunAt, THROUGH, valuesOf, within } from "./sun.js";
 
 const COLOURS = { sun: [255, 196, 40], half: [111, 160, 96], shade: [44, 66, 104] };
@@ -165,14 +165,15 @@ function draw() {
     drawDraft();
 }
 
-function obstacle({ kind, points, radius, width }) {
+function obstacle({ kind, points, radius, width, crop }) {
     if (radius) {
         const [x, y] = [points[0][0], -points[0][1]];
         const edge = Array.from({ length: 24 }, (_, index) => {
             const [turn, away] = [index * Math.PI / 12, radius * (kind === "conifer" ? (index % 2 ? 0.72 : 1) : index % 2 ? 0.9 : 1)];
             return [x + Math.cos(turn) * away, -(y + Math.sin(turn) * away)];
         });
-        return [svg("path", { d: path(edge) }), svg("circle", { cx: x, cy: y, r: Math.min(0.25, radius / 5), class: "trunk" })];
+        return [svg("path", { d: path(edge) }), svg("circle", { cx: x, cy: y, r: Math.min(0.25, radius / 5), class: "trunk" }),
+            crop && svg("use", { href: `#crop-${crop}`, x: x - radius * 0.45, y: y - radius * 0.45, width: radius * 0.9, height: radius * 0.9 })].filter(Boolean);
     }
     if (width) {
         return [svg("path", { d: path(points, false), class: "wide", "stroke-width": Math.max(width, 0.15) }), svg("path", { d: path(points, false), class: "grab" })];
@@ -643,8 +644,8 @@ function add(group, kind, points) {
         const same = garden.zones.filter((zone) => zone.kind === kind).length;
         garden.zones.push({ id, kind, name: `${ZONES[kind].label}${kind === "bed" || same ? ` ${same + 1}` : ""}`, points, crops: [] });
     } else {
-        const { height, radius, width } = OBSTACLES[kind];
-        garden.obstacles.push({ id, kind, points, height, ...(radius && { radius }), ...(width && { width }) });
+        const { height, radius, width, crop } = OBSTACLES[kind];
+        garden.obstacles.push({ id, kind, points, height, ...(radius && { radius }), ...(width && { width }), ...(crop && { crop }) });
     }
     commit();
     setTool(null);
@@ -672,6 +673,51 @@ export function drop(group, kind, clientX, clientY) {
     add(group, kind, high ? [[x - wide, y - high], [x + wide, y - high], [x + wide, y + high], [x - wide, y + high]] : [[x - wide, y], [x + wide, y]]);
 }
 
+/** A first ground, to be pulled to its size. As high as the screen is. */
+export function ground() {
+    const [width, height] = size(), [x, y] = width > height ? [6, 5] : [5, 6];
+    state.garden.outline = [[-x, -y], [x, -y], [x, y], [-x, y]];
+    commit();
+    fit();
+    select("outline");
+}
+
+/** Something of the usual size, in the middle of what the screen shows, beside what is already there. */
+export function place(group, kind) {
+    const { garden } = state, model = (group === "zones" ? ZONES : OBSTACLES)[kind];
+    const [width, height] = size(), [x, y] = toPoint([width / 2, height / 2]);
+    const [wide, high] = model.radius ? [model.radius, model.radius] : (model.side ?? [model.long, model.width]).map((side) => side / 2);
+    const taken = [...garden.zones, ...garden.obstacles].filter((each) => each.kind !== "lawn").map(({ points, radius, width: thick }) => boxOf(points, radius ?? (thick ?? 0) / 2));
+    const isFree = ([a, b]) => taken.every((box) => a + wide <= box.left || a - wide >= box.right || b + high <= box.bottom || b - high >= box.top)
+        && (group !== "zones" || !garden.outline || [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([p, q]) => contains(garden.outline, [a + p * wide * 0.99, b + q * high * 0.99])));
+    const middle = [x, y];
+    const nearest = (box, step) => {
+        let best = null;
+        for (let up = box.bottom; up <= box.top; up += step) {
+            for (let along = box.left; along <= box.right; along += step) {
+                const spot = [along, up];
+                if ((!best || distance(spot, middle) < distance(best, middle)) && isFree(spot)) {
+                    best = spot;
+                }
+            }
+        }
+        return best;
+    };
+    const [left, top] = toPoint([40, 60]), [right, bottom] = toPoint([width - 40, height - 60]);
+    // On the screen first, else somewhere in the garden, else over the others
+    const [a, b] = (nearest({ left, right, top, bottom }, 12 / view.scale) ?? (garden.outline && nearest(boxOf(garden.outline), 0.25)) ?? middle).map((value) => round(value, 0.1));
+    add(group, kind, model.radius ? [[a, b]] : model.width ? [[a - wide, b], [a + wide, b]] : [[a - wide, b - high], [a + wide, b - high], [a + wide, b + high], [a - wide, b + high]]);
+    const side = Math.max(wide, high) * 2 * view.scale;
+    if (side < 130) {
+        zoom(130 / side, [view.x + a * view.scale, view.y - b * view.scale]);        // else its points would be too close to be pulled
+    }
+    const [along, up] = [view.x + a * view.scale, view.y - b * view.scale];
+    if (along < 40 || along > width - 40 || up < 60 || up > height - 60) {
+        [view.x, view.y] = [view.x + width / 2 - along, view.y + height / 2 - up];
+        moved();
+    }
+}
+
 export const isOnPlan = (x, y) => document.elementFromPoint(x, y)?.closest("#plan") === root;
 
 /** The zone under a place of the screen where something can grow. */
@@ -692,6 +738,10 @@ export function light(zone) {
 
 export function remove() {
     const { garden } = state;
+    const name = state.selected === "outline" ? "contour du jardin" : selected()?.name ?? OBSTACLES[selected()?.kind]?.label.toLowerCase();
+    if (!name) {
+        return;
+    }
     if (state.selected === "outline") {
         garden.outline = null;
     }
@@ -699,6 +749,7 @@ export function remove() {
     garden.obstacles = garden.obstacles.filter(({ id }) => id !== state.selected);
     select(null);
     commit();
+    say(`Supprimé : ${name}.`, false, undo);
 }
 
 export function duplicate() {

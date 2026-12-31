@@ -76,4 +76,4 @@ def test_each_crop_can_be_kept(crop):
     for way in advice["ways"]:
         assert way["way"] in ("freezer", "jar", "dry", "ferment", "vinegar", "jam") and way["time"] and way["how"]
     # Boiling water is only safe for what is acid
-    assert crop["id"] in ("tomate", "rhubarbe") or "jar" not in [way["way"] for way in advice["ways"]]
+    assert crop["id"] in ("tomate", "rhubarbe", "pommier", "poirier", "cerisier", "prunier", "pecher") or "jar" not in [way["way"] for way in advice["ways"]]

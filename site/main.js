@@ -2,17 +2,18 @@
 
 import * as calendar from "./calendar.js";
 import { loadCrops } from "./crops.js";
-import { clock, draggable, el, isTouch, menu, MONTHS, say, svg } from "./dom.js";
+import { clock, draggable, el, isTouch, menu, MONTHS, say, svg, unsay } from "./dom.js";
 import { example } from "./example.js";
 import * as harvest from "./harvest.js";
 import { compass as pointOf } from "./geo.js";
 import * as keeping from "./keeping.js";
 import * as panel from "./panel.js";
 import * as plan from "./plan.js";
-import { canRedo, canUndo, change, commit, emit, load, OBSTACLES, on, open, redo, select, setTool, show, state, undo, written, ZONES } from "./state.js";
+import { canRedo, canUndo, change, commit, emit, load, NEW, OBSTACLES, on, open, redo, select, setTool, show, state, undo, written, ZONES } from "./state.js";
 import { sunAt } from "./sun.js";
 import { isByHand, proposeAgain, setYear, YEARS, yearOf } from "./rotation.js";
 import * as shade from "./shade.js";
+import * as sheets from "./sheets.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +29,7 @@ function startBar() {
         }
         [$("undo").disabled, $("redo").disabled] = [!canUndo(), !canRedo()];
     });
+    on("garden", (detail) => detail?.done !== false && unsay());        // it would undo something else
     on("saving", (text) => { $("saving").textContent = text; });
     $("undo").addEventListener("click", undo);
     $("redo").addEventListener("click", redo);
@@ -56,7 +58,8 @@ function startTools() {
         const isSame = () => state.tool?.group === group && state.tool.kind === kind;
         const button = draggable(el("button", { type: "button", class: `tool ${kind}`, "data-tool": kind }, icon(kind), label), {
             ghost: () => icon(kind),
-            tap: () => setTool(isSame() ? null : { group, kind }),
+            // Under a finger, drawing is hard: it comes at its usual size, to be pulled. The outline is drawn, it has any shape
+            tap: () => (isTouch && group !== "outline" ? plan.place(group, kind) : setTool(isSame() ? null : { group, kind })),
             drop: (x, y) => plan.drop(group, kind, x, y),
         });
         on("tool", () => button.setAttribute("aria-pressed", String(isSame())));
@@ -87,6 +90,8 @@ const ICONS = {
     fence: '<path d="M3 6l2-2 2 2v15H3zM10 6l2-2 2 2v15h-4zM17 6l2-2 2 2v15h-4z" fill="#a67c52"/><path d="M2 10h20M2 17h20" stroke="#7d5a41" stroke-width="1.8"/>',
     hedge: '<path d="M2 21V11c0-3 3-4 4-2 0-4 5-4 6-1 1-3 6-3 6 1 2-2 4-1 4 2v10z" fill="#4c7a3d"/>',
     tree: '<path d="M11 13h2.5v9H11z" fill="#7d5a41"/><circle cx="12" cy="9" r="7.5" fill="#6a9a48"/>',
+    mesh: '<path d="M3 4v18M21 4v18" stroke="#7d5a41" stroke-width="2"/><path d="M4 9l4-4 13 13M4 14l9-9 8 8M4 19L18 5l3 3M4 9l11 11M4 14l6 6M9 20L21 8M14 20l7-7" stroke="#6f7a80" stroke-width="1.1" fill="none"/>',
+    fruitier: '<path d="M10.5 14h3v8h-3z" fill="#7d5a41"/><circle cx="12" cy="9" r="8" fill="#6a9a48"/><g fill="#cf3b35"><circle cx="8" cy="8" r="1.9"/><circle cx="14" cy="5.5" r="1.9"/><circle cx="15.5" cy="11.5" r="1.9"/><circle cx="10.5" cy="13" r="1.9"/></g>',
     conifer: '<path d="M11 17h2.5v5H11z" fill="#7d5a41"/><path d="M12 1l5 8h-2l4 5h-3l3 5H5l3-5H5l4-5H7z" fill="#35633f"/>',
 };
 function icon(kind) {
@@ -106,14 +111,16 @@ function startHelp() {
         const text = tool ? (isPoint ? isTouch ? "Touchez l'endroit où se trouve le tronc." : "Cliquez là où se trouve le tronc."
             : isLine ? `Tirez d'un bout à l'autre, ou ${press.toLowerCase()} chaque angle puis une seconde fois le dernier.`
                 : `Tirez un rectangle, ou ${press.toLowerCase()} chaque angle et finissez sur le premier.`)
-            : !garden.outline ? isTouch ? "Commencez par le contour : bouton Ajouter, puis Contour." : "Commencez par le contour : glissez-le sur le plan, ou cliquez dessus pour le dessiner."
+            : !garden.outline ? isTouch ? "Bienvenue ! Posez un terrain, puis tirez ses coins." : "Commencez par le contour : glissez-le sur le plan, ou cliquez dessus pour le dessiner."
+                : isTouch && state.selected === "outline" ? "Tirez les coins à la taille de votre jardin, puis OK."
                 : !garden.zones.length ? "Ajoutez maintenant une planche, et ce qui fait de l'ombre : maison, haie, arbres."
                     : "";
-        $("help").replaceChildren(...[text, tool && el("button", { type: "button", onclick: () => setTool(null) }, "Annuler"),
-            !tool && !garden.outline && el("button", { type: "button", onclick: showExample }, "Voir un exemple")].filter(Boolean));
+        $("help").replaceChildren(...[el("span", null, text), tool && el("button", { type: "button", onclick: () => setTool(null) }, "Annuler"),
+            !tool && !garden.outline && el("button", { type: "button", onclick: plan.ground }, "Créer mon jardin"),
+            !tool && !garden.outline && el("button", { type: "button", class: "second", onclick: showExample }, "Voir un exemple")].filter(Boolean));
         $("help").hidden = !text;
     };
-    on("garden tool", draw);
+    on("garden tool selection", draw);
 }
 
 function showExample() {
@@ -126,6 +133,14 @@ function showExample() {
 
 function startFile() {
     const show = menu($("menu-open"), $("menu"));
+    $("garden-new").addEventListener("click", () => {
+        select(null);
+        setTool(null);
+        change(() => { state.garden = structuredClone(NEW); });
+        plan.fit();
+        show(false);
+        say("Nouveau jardin.", false, undo);
+    });
     $("file-save").addEventListener("click", () => {
         const name = state.garden.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "jardin";
         const link = el("a", { href: URL.createObjectURL(new Blob([written()], { type: "application/json" })), download: `almanax-${name}.json` });
@@ -148,26 +163,6 @@ function startFile() {
         show(false);
         plan.fit();
         say("Jardin ouvert. La flèche Annuler rend le précédent.");
-    });
-}
-
-/* On a small screen, what is beside the plan comes under it: one sheet at a time */
-
-function startSheets() {
-    const small = matchMedia("(max-width: 820px), (max-height: 500px)");
-    const show = (name) => {
-        document.body.dataset.sheet = name;
-        document.querySelectorAll("[data-sheet][aria-pressed]").forEach((each) => each.setAttribute("aria-pressed", String(each.dataset.sheet === name)));
-    };
-    for (const button of document.querySelectorAll("#sheets button")) {
-        button.addEventListener("click", () => show(document.body.dataset.sheet === button.dataset.sheet ? "" : button.dataset.sheet));
-    }
-    on("tool", () => state.tool && show(""));       // the whole screen to draw
-    on("selection", () => {
-        if (small.matches) {
-            show(state.selected ? "panel" : "");
-            $("panel").scrollTop = 0;
-        }
     });
 }
 
@@ -305,7 +300,7 @@ async function start() {
     }
     startTools();
     startFile();
-    startSheets();
+    sheets.start();
     plan.start($("stage"));
     startViews();
     panel.start($("panel"));

@@ -1,5 +1,6 @@
 """The page under fingers, and the garden kept in the browser or in a file."""
 import json
+import time
 
 import pytest
 
@@ -44,12 +45,71 @@ def test_a_finger_moves_the_plan_then_the_bed_once_it_is_selected(garden):
     assert garden.run("garden.zones[0].points.length") == 4
 
 
-def test_the_sheet_that_a_tap_opens_stays_open(garden):
-    """Even when its button comes right under the finger."""
+BAR = "#chosen .{}"
+PLAN = "document.getElementById('plan').getBoundingClientRect().height / innerHeight"
+
+
+def test_a_tap_shows_a_small_bar_and_the_panel_folds(garden):
+    """Even when a button comes right under the finger."""
     garden.browser.run("""(() => { window.clicks = 0; window.addEventListener('click', () => { window.clicks += 1; }, true); })()""")
     garden.tap(garden.at(0, 0))
-    garden.wait("document.body.dataset.sheet === 'panel'")
-    assert garden.browser.run("[window.clicks, document.body.dataset.sheet]") == [0, "panel"]
+    garden.wait("document.querySelector('#chosen .more')")
+    assert garden.browser.run("[window.clicks, document.body.dataset.sheet]") == [0, ""] and garden.browser.run(PLAN) > 0.6
+    assert "4 × 2 m" in garden.browser.run("document.querySelector('#chosen small').textContent")
+    garden.tap(garden.middle(BAR.format("more")))
+    assert garden.browser.run("document.body.dataset.sheet") == "panel"
+    garden.tap(garden.middle(BAR.format("more")))
+    assert garden.browser.run("document.body.dataset.sheet") == "" and garden.run("state.selected") == "z"
+    # pulled up, then down, even from the button that removes
+    (x, y) = garden.middle(BAR.format("delete"))
+    garden.slide([x, y], to=[[x, y - 90]])
+    assert garden.browser.run("document.body.dataset.sheet") == "panel"
+    (x, y) = garden.middle(BAR.format("delete"))
+    garden.slide([x, y], to=[[x, y + 60]])
+    assert garden.browser.run("document.body.dataset.sheet") == "" and garden.run("garden.zones.length") == 1
+    time.sleep(0.4)         # right after a slide, the browser ignores a tap
+    garden.tap(garden.middle(BAR.format("done")))
+    assert garden.run("state.selected") is None and garden.browser.run("getComputedStyle(document.getElementById('chosen')).display") == "none"
+
+
+def test_one_tap_removes_and_one_brings_back(garden):
+    garden.tap(garden.at(0, 0))
+    garden.tap(garden.middle(BAR.format("delete")))
+    assert garden.run("garden.zones.length") == 0 and "Supprimé : Z" in garden.browser.run("document.getElementById('message').textContent")
+    garden.tap(garden.middle("#message button"))
+    assert garden.run("garden.zones[0].name") == "Z" and garden.saved()["zones"]
+    # once something else is done, it no longer offers to undo
+    garden.tap(garden.at(0, 0))
+    garden.tap(garden.middle(BAR.format("delete")))
+    garden.run("all.change((garden) => { garden.name = 'A'; })")
+    assert garden.browser.run("document.getElementById('message').className") == ""
+
+
+def test_a_garden_is_made_with_a_few_taps(phone):
+    phone.browser.press("Créer mon jardin")
+    assert phone.run("[garden.outline.length, state.selected]") == [4, "outline"]
+    corner = phone.run("garden.outline[2]")
+    phone.slide(phone.at(*corner), to=[phone.at(corner[0] - 1, corner[1] - 2)])
+    assert phone.run("garden.outline[2]") == pytest.approx([corner[0] - 1, corner[1] - 2], abs=0.2)
+    phone.tap(phone.middle(BAR.format("done")))
+    for kind in ("bed", "bed", "compost", "tree"):
+        phone.tap(phone.middle("#sheets [data-sheet=tools]"))
+        phone.tap(phone.middle(f"[data-tool={kind}]"))
+        assert phone.run("Boolean(state.selected) && !state.tool") and phone.browser.run("document.body.dataset.sheet") == ""
+        assert phone.browser.run("document.querySelectorAll('[data-handle=point], [data-handle=radius]').length") > 0
+        phone.tap(phone.middle(BAR.format("done")))
+    boxes = phone.run("garden.zones.map(({ points }) => [points[0], points[2]])")
+    for index, (low, high) in enumerate(boxes):
+        for other_low, other_high in boxes[:index]:
+            assert high[0] <= other_low[0] or low[0] >= other_high[0] or high[1] <= other_low[1] or low[1] >= other_high[1]
+
+
+def test_a_new_garden_and_back(garden):
+    garden.tap(garden.middle("#menu-open"))
+    garden.tap(garden.middle("#garden-new"))
+    assert garden.run("[garden.outline, garden.zones.length]") == [None, 0]
+    garden.tap(garden.middle("#message button"))
+    assert garden.run("garden.zones.length") == 1
 
 
 def test_two_taps_remove_a_point(garden):
@@ -80,6 +140,7 @@ def test_drawing_with_a_finger(phone):
 
 def test_a_crop_is_held_then_carried_to_a_bed(garden):
     garden.tap(garden.at(0, 0))
+    garden.tap(garden.middle(BAR.format("more")))
     garden.wait("document.querySelector('#crop-card .crop')")
     garden.slide(garden.middle("#crop-card .crop"), to=[garden.at(0, 0)], hold=0.4)
     assert len(garden.run("garden.zones[0].crops")) == 1
@@ -125,3 +186,20 @@ def test_what_cannot_be_read_is_kept_aside(page):
     page.browser.run("localStorage.setItem('almanax-garden', '{broken')")
     page.open()
     assert page.browser.run("localStorage.getItem('almanax-garden-illisible')") == "{broken" and page.run("garden.zones.length") == 0
+
+
+@pytest.mark.parametrize("size", [(320, 568), (390, 844), (844, 390)])
+def test_what_is_placed_never_covers_what_is_there(phone, size):
+    phone.browser.send("Emulation.setDeviceMetricsOverride", width=size[0], height=size[1], deviceScaleFactor=2, mobile=True)
+    phone.browser.press("Créer mon jardin")
+    for kind in ("bed", "greenhouse", "orchard", "bed"):
+        phone.tap(phone.middle("#chosen .done"))
+        phone.tap(phone.middle("#sheets [data-sheet=tools]"))
+        phone.tap(phone.middle(f"[data-tool={kind}]"))
+        assert phone.browser.run("document.documentElement.scrollWidth <= innerWidth && document.getElementById('plan').getBoundingClientRect().height > 100")
+        assert phone.browser.run("[...document.querySelectorAll('#chosen button')].every((each) => { const { left, right, bottom } = each.getBoundingClientRect(); return left >= 0 && right <= innerWidth && bottom <= innerHeight; })")
+    boxes = phone.run("garden.zones.map(({ points }) => [points[0], points[2]])")
+    assert len(boxes) == 4
+    for index, (low, high) in enumerate(boxes):
+        for other_low, other_high in boxes[:index]:
+            assert high[0] <= other_low[0] + .01 or low[0] >= other_high[0] - .01 or high[1] <= other_low[1] + .01 or low[1] >= other_high[1] - .01

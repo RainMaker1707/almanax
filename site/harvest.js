@@ -3,14 +3,14 @@
 import { cropOf, fit, picture, planting } from "./crops.js";
 import { el, MONTHS, number } from "./dom.js";
 import { areaOf } from "./geo.js";
-import { runs } from "./panel.js";
 import { yearOf, zonesNow } from "./rotation.js";
+import { spread } from "./seasons.js";
 import { on, state } from "./state.js";
 import { classOf, within } from "./sun.js";
 
 export const TYPES = {
     fruit: "Légumes-fruits", squash: "Courges", potato: "Pommes de terre", root: "Racines et bulbes",
-    leaf: "Feuilles, choux et tiges", pod: "Pois, fèves, haricots", berry: "Petits fruits", herb: "Aromatiques et fleurs", grain: "Céréales et graines",
+    leaf: "Feuilles, choux et tiges", pod: "Pois, fèves, haricots", berry: "Fruits", herb: "Aromatiques et fleurs", grain: "Céréales et graines",
 };
 const SUN = { best: 1, good: 0.8, hot: 0.7, bad: 0.5 };     // the part of the yield that a place gives. An estimate
 const NEEDED = 110;         // kg of vegetables for a person in a year: 300 g a day
@@ -20,35 +20,33 @@ const VEGETABLES = ["fruit", "squash", "root", "leaf", "pod"];
 const STARCH_NEEDED = 110;  // kg of potatoes for a person in a year: 300 g a day, one meal without the bread
 const SHORT = MONTHS.map((name) => name.slice(0, name.startsWith("jui") ? 4 : 3));
 
-/** The part of a harvest that comes in each month, from January: little at first, more in the middle, little at the end. */
-export function spread(months) {
-    const parts = Array(12).fill(0);
-    for (const [first, last] of runs(months)) {
-        const length = (last - first + 12) % 12 + 1;
-        for (let index = 0; index < length; index++) {
-            parts[(first - 1 + index) % 12] = Math.min(index + 1, length - index);
-        }
-    }
-    const total = parts.reduce((sum, part) => sum + part, 0);
-    return parts.map((part) => part / total);
-}
-
-/** [{crop, surface, low, high, months}] in kg, one for each crop of the garden. `months` are between low and high. */
-export function harvests({ zones }, grid) {
+/** [{crop, surface, low, high, months}] in kg, one for each crop of the garden. `months` are between low and high.
+ * A fruit tree gives by the surface of its crown. The sun that counts for it is above, not the one on the ground. */
+export function harvests({ zones, obstacles = [] }, grid) {
     const found = new Map();
     for (const zone of zones) {
         const sun = grid && within(grid, zone.points, "season");
-        for (const { crop } of planting(zone)) {
-            const each = found.get(crop.id) ?? { crop: cropOf(crop.id), surface: 0, low: 0, high: 0 };
-            const surface = areaOf(zone.points) / zone.crops.length;
-            const part = sun ? SUN[fit(crop, classOf(sun.hours))] : 1;
+        for (const { crop, season } of planting(zone)) {
+            const each = found.get(crop.id) ?? { crop: cropOf(crop.id), surface: 0, low: 0, high: 0, months: Array(12).fill(0) };
+            const surface = areaOf(zone.points) * season.share;
+            const part = (sun ? SUN[fit(crop, classOf(sun.hours))] : 1) * season.gain;
             each.surface += surface;
             each.low += surface * part * crop.yield[0];
             each.high += surface * part * crop.yield[1];
+            spread(season.tasks.harvest).forEach((share, month) => { each.months[month] += share * surface * part * (crop.yield[0] + crop.yield[1]) / 2; });
             found.set(crop.id, each);
         }
     }
-    return [...found.values()].map((each) => ({ ...each, months: spread(each.crop.harvest).map((part) => part * (each.low + each.high) / 2) }));
+    for (const { crop: id, radius } of obstacles.filter(({ crop }) => crop)) {
+        const crop = cropOf(id), surface = Math.PI * radius * radius, [low, high] = crop.yield;
+        const each = found.get(id) ?? { crop, surface: 0, low: 0, high: 0, months: Array(12).fill(0) };
+        each.surface += surface;
+        each.low += surface * low;
+        each.high += surface * high;
+        spread(crop.harvest).forEach((share, month) => { each.months[month] += share * surface * (low + high) / 2; });
+        found.set(id, each);
+    }
+    return [...found.values()];
 }
 
 /** For how many people there is starchy food for a year: {low, high, list}, what gives most first. */
@@ -72,7 +70,7 @@ const whole = (value) => (value > 0 && value < 0.5 ? "< 1" : number(value, 0));
 export const range = (list) => `${number(sum(list.map(({ low }) => low)), 0)} à ${number(sum(list.map(({ high }) => high)), 0)} kg`;
 
 function draw() {
-    const all = harvests({ zones: zonesNow() }, state.grid);
+    const all = harvests({ zones: zonesNow(), obstacles: state.garden.obstacles }, state.grid);
     if (!all.length) {
         return host.replaceChildren(el("h1", null, `Récoltes estimées en ${yearOf()}`), el("p", { class: "card note" }, "Rien n'est planté pour l'instant. Ajoutez des cultures à vos planches, dans le plan."));
     }
@@ -98,8 +96,8 @@ function draw() {
                 el("b", null, `${number(low, 2)} à ${number(high, 2)} pers.`)))),
             el("p", { class: "note" }, "Compté en équivalent pommes de terre, d'après l'énergie : 1 kg de blé en vaut environ 4, 1 kg de haricots frais moins d'un demi. "
                 + "Ce qui compte aussi comme légume est dans les deux estimations : elles ne s'additionnent donc pas. Le pain n'est pas dans le besoin, et le tournesol, surtout gras, n'est pas un féculent.")),
-        el("p", { class: "note" }, "Ordres de grandeur pour un potager amateur, avec une seule culture par an sur chaque planche. Moins de soleil que souhaité réduit la récolte. "
-            + "La météo, la terre et les limaces font le reste. Les arbustes et vivaces ne donnent pleinement qu'après deux ou trois ans."),
+        el("p", { class: "note" }, "Ordres de grandeur pour un potager amateur, avec une culture par an sur chaque planche, sauf celles marquées « Après ». Moins de soleil que souhaité réduit la récolte. "
+            + "La météo, la terre et les limaces font le reste. Les arbustes et vivaces ne donnent pleinement qu'après deux ou trois ans, les arbres fruitiers après cinq à dix. Pour eux, l'ombre des voisins n'est pas comptée."),
     ].filter(Boolean));
 }
 

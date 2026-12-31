@@ -3,7 +3,7 @@
 import { crops, picture } from "./crops.js";
 import { ask, el, MONTHS } from "./dom.js";
 import { harvests, range } from "./harvest.js";
-import { runs } from "./panel.js";
+import { runs } from "./seasons.js";
 import { zonesNow } from "./rotation.js";
 import { on, state } from "./state.js";
 
@@ -39,7 +39,7 @@ export function until(crop) {
 }
 
 function draw() {
-    const grown = new Map(harvests({ zones: zonesNow() }, state.grid).map((each) => [each.crop.id, each]));
+    const grown = new Map(harvests({ zones: zonesNow(), obstacles: state.garden.obstacles }, state.grid).map((each) => [each.crop.id, each]));
     const isAll = all ?? grown.size === 0;
     const shown = crops.filter(({ id }) => isAll || grown.has(id));
     host.replaceChildren(

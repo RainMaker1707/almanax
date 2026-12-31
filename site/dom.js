@@ -45,12 +45,21 @@ export async function ask(file) {
 export const isTouch = matchMedia("(pointer: coarse)").matches;
 
 let hiding;
-export function say(message, isError = false) {
+/** `back` undoes what the message tells. */
+export function say(message, isError = false, back = null) {
     const box = document.getElementById("message");
-    box.textContent = message;
+    box.replaceChildren(message, ...(back ? [el("button", { type: "button", onclick: () => { unsay(); back(); } }, "Annuler")] : []));
     box.className = isError ? "shown error" : "shown";
     clearTimeout(hiding);
-    hiding = setTimeout(() => { box.className = ""; }, isError ? 9000 : 4500);
+    hiding = setTimeout(() => { box.className = ""; }, isError ? 9000 : back ? 7000 : 4500);
+}
+
+/** What the message would undo is no longer the last thing done. */
+export function unsay() {
+    const box = document.getElementById("message");
+    if (box.querySelector("button")) {
+        box.className = "";
+    }
 }
 
 /** A card that opens from a button, over the page. It closes with the same button, Escape or a press beside it. */

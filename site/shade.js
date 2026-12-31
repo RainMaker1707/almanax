@@ -1,7 +1,7 @@
 /* Keeps the hours of sun up to date with the garden. */
 
 import { ask } from "./dom.js";
-import { emit, on, state, touch } from "./state.js";
+import { emit, OBSTACLES, on, state, touch } from "./state.js";
 import { Sky } from "./sun.js";
 
 const sky = new Sky();
@@ -15,13 +15,15 @@ function refresh(done) {
         const { garden, months } = state;
         const detail = { done: isDone };
         isDone = false;
-        const key = JSON.stringify([garden.outline, garden.heading, garden.obstacles]);
+        // Chicken wire hides a few hundredths of the light, less than the calculation can tell
+        const obstacles = garden.obstacles.filter(({ kind }) => !OBSTACLES[kind].isClear);
+        const key = JSON.stringify([garden.outline, garden.heading, obstacles]);
         if (key === known && !(isRough && detail.done)) {
             return;
         }
         known = key;
         isRough = !detail.done;
-        state.grid = sky.follow(garden, months);
+        state.grid = sky.follow({ ...garden, obstacles }, months);
         state.solids = sky.solids;
         emit("sun", detail);
     });

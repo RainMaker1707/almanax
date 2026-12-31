@@ -73,7 +73,7 @@ nav [aria-pressed=true] { background: #f3f7e9; color: var(--leaf); font-weight: 
 
 /* The plan */
 
-#sheets { display: none; }
+#sheets, #chosen { display: none; }
 
 #plan-page { display: grid; grid-template-columns: 172px minmax(0, 1fr) 340px; flex: 1; min-height: 0; }
 body:not([data-page=plan]) #plan-page, body:not([data-page=calendar]) #calendar, body:not([data-page=harvest]) #harvest, body:not([data-page=keeping]) #keeping { display: none !important; }
@@ -116,12 +116,13 @@ body:not([data-page=plan]) #plan-page, body:not([data-page=calendar]) #calendar,
 .house path { fill: #b1604a; }
 #plan .obstacle .ridge { fill: none; stroke: rgb(255 255 255 / 0.35); }
 .shed path { fill: #a67c52; }
-.tree path { fill: #6a9a48; fill-opacity: 0.72; }
+.tree path, .fruitier path { fill: #6a9a48; fill-opacity: 0.72; }
 .conifer path { fill: #35633f; fill-opacity: 0.82; }
 .trunk { fill: #6b4a34; }
 #plan .wide { fill: none; stroke-linejoin: round; vector-effect: none; }
 .wall .wide { stroke: #9d5742; }
 .fence .wide { stroke: #7a5836; }
+.mesh .wide { stroke: #6f7a80; stroke-dasharray: 0.22 0.14; }
 .hedge .wide { stroke: #46743a; stroke-linecap: round; }
 #plan .grab { fill: none; stroke: transparent; stroke-width: 16; }
 .obstacle.selected path:not(.wide) { stroke: #fff; stroke-width: 3; }
@@ -163,6 +164,8 @@ body:not([data-page=plan]) #plan-page, body:not([data-page=calendar]) #calendar,
 #turn-note { background: #fff1c4; }
 #help:not([hidden]) + #turn-note { top: 66px; }
 #help button, #turn-note button { margin-left: 10px; border: 1px solid var(--leaf); border-radius: 6px; padding: 3px 10px; background: var(--leaf); color: #fff; }
+#help .second { background: none; color: var(--leaf); }
+#menu h2:not(:first-child) { margin-top: 18px; }
 
 #compass { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 #dial { width: 116px; height: 116px; cursor: grab; touch-action: none; border-radius: 50%; }
@@ -242,6 +245,13 @@ dl { margin: 0; }
 .form { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border: 0; background: none; font-size: 13px; }
 .form::before { content: ""; width: 26px; height: 15px; border-radius: 8px; background: radial-gradient(circle at 7.5px 50%, #fff 5px, transparent 5.6px) #8b9480; }
 .form[aria-checked=true]::before { background: radial-gradient(circle at 18.5px 50%, #fff 5px, transparent 5.6px) var(--leaf); }
+.band { margin: 8px 0 4px; }
+.band .line { display: grid; grid-template-columns: 26px repeat(12, minmax(0, 1fr)); align-items: center; height: 24px; }
+.band .line > span:not(:first-child) { display: flex; height: 14px; border-left: 1px solid #e3e9d7; }
+.band .line .task { flex: 1; width: auto; height: 100%; margin: 0; border-radius: 0; }
+.band .line small { text-align: center; font-size: 11.5px; }
+.band figcaption { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; color: var(--quiet); font-size: 12.5px; }
+.task.growing { background: #b9d49a; }
 .planted em { font-style: normal; color: var(--tomato); }
 .warning { margin: 6px 0; padding: 7px 10px; border-radius: 7px; background: #fbe2d8; font-size: 13.5px; }
 #turn-open[aria-expanded=true], #menu-open[aria-expanded=true] { background: #f3f7e9; color: var(--leaf); font-weight: 600; }
@@ -260,6 +270,9 @@ dl { margin: 0; }
 .turns .target { background: #ffe39a; }
 .turns button span { position: relative; line-height: 0; }
 .turns .stays::after { content: "⚓"; position: absolute; right: -2px; bottom: 5px; font-size: 10px; color: var(--ink); }
+.fruits { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; margin: 10px 0; }
+.fruits button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); font-size: 12.5px; }
+.fruits [aria-pressed=true] { border-color: var(--leaf); box-shadow: 0 0 0 1px var(--leaf); background: #eff4e4; font-weight: 600; }
 .height { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
 .height input { flex: 1; min-width: 0; }
 .height output { min-width: 48px; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -379,6 +392,7 @@ td .task { display: block; width: 100%; height: 4px; margin: 1px 0; border-radiu
 
 #message { position: fixed; z-index: 60; left: 50%; bottom: 96px; max-width: min(560px, 90vw); margin: 0; padding: 11px 18px; border-radius: 9px; background: var(--ink); color: #fff; transform: translateX(-50%); visibility: hidden; }
 #message.shown { visibility: visible; }
+#message button { margin: -5px -8px -5px 14px; border: 0; border-radius: 6px; padding: 6px 12px; background: var(--sun); color: var(--ink); font-weight: 600; }
 #message.error { background: #8f2a17; }
 
 @media (max-width: 1080px) {
@@ -413,7 +427,22 @@ td .task { display: block; width: 100%; height: 4px; margin: 1px 0; border-radiu
     #stage { flex: 1; min-height: 0; }
     #tools, #panel { order: 2; display: none; max-height: 48%; flex: 0 1 48%; overscroll-behavior: contain; }
     body[data-sheet=tools] #tools, body[data-sheet=panel] #panel { display: block; }
-    #sheets { order: 1; display: flex; gap: 6px; padding: 6px 8px; }
+    #sheets, body[data-chosen] #chosen { order: 1; display: flex; gap: 6px; padding: 13px 8px 6px; touch-action: none; position: relative; }
+    body[data-chosen] #sheets { display: none; }
+    /* the handle that folds the sheet */
+    #sheets::before, #chosen::before { content: ""; position: absolute; top: 5px; left: calc(50% - 20px); width: 40px; height: 4px; border-radius: 2px; background: #a9b795; }
+    body[data-chosen] #chosen { flex-wrap: wrap; align-items: center; }
+    .what { flex: 1; min-width: 0; padding-left: 4px; line-height: 1.25; }
+    .what b, .what small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .what small { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+    .actions { display: flex; flex-basis: 100%; gap: 6px; }
+    .actions button { flex: 1; }
+    #chosen button { min-height: 44px; border: 1px solid var(--edge); border-radius: 9px; padding: 4px 10px; background: var(--card); font-weight: 600; }
+    #chosen .done { min-width: 64px; background: var(--leaf); color: #fff; }
+    #chosen .delete { border-color: #dba08e; color: var(--tomato); }
+    #shape-card .heading .plain { display: none; }      /* they are in the bar */
+    #shape-card:not([hidden]) { display: flex; flex-direction: column; }
+    #shape-card .monthly { order: 1; }                  /* what grows first, then its sun */
     #sheets button { flex: 1; min-height: 42px; border: 1px solid var(--edge); border-radius: 9px; background: var(--card); font-weight: 600; }
     #sheets [aria-pressed=true] { background: var(--leaf); color: #fff; }
     #tools { padding: 4px 10px 10px; }
@@ -432,7 +461,8 @@ td .task { display: block; width: 100%; height: 4px; margin: 1px 0; border-radiu
     #dial { width: 78px; height: 78px; }
     #heading { display: none; }
     #help, #turn-note { top: 6px; left: 6px; max-width: calc(100% - 100px); padding: 7px 10px; font-size: 14px; }
-    #help button, #turn-note button { min-height: 32px; }
+    #help span { display: block; }
+    #help button, #turn-note button { min-height: 40px; margin: 6px 6px 0 0; }
     #zooms { right: 6px; bottom: 6px; }
     #zoom-in, #zoom-out { display: none; }       /* two fingers do it */
     #zooms button { width: 42px; height: 42px; }
@@ -444,7 +474,7 @@ td .task { display: block; width: 100%; height: 4px; margin: 1px 0; border-radiu
     #play { width: 40px; height: 40px; }
     #menu, #turn-card { top: calc(98px + env(safe-area-inset-top)); right: 8px; width: calc(100vw - 16px); max-height: calc(100dvh - 170px); }
     #menu { top: calc(52px + env(safe-area-inset-top)); }
-    #message { bottom: 120px; width: max-content; }
+    #message { bottom: calc(172px + env(safe-area-inset-bottom)); width: max-content; }
 
     .page { padding: 14px 12px 24px; }
     .page h1 { font-size: 25px; }
@@ -478,6 +508,9 @@ td .task { display: block; width: 100%; height: 4px; margin: 1px 0; border-radiu
     #garden-name { flex: 0 1 180px; }
     .history { order: 4; margin-left: 0; }
     #plan-page { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+    body[data-chosen] #chosen { flex-wrap: nowrap; }
+    .actions { flex: none; order: 1; }
+    #chosen .done { order: 2; }
     body:is([data-sheet=tools], [data-sheet=panel]) #plan-page { grid-template-columns: minmax(0, 1fr) minmax(280px, 44%); }
     #tools, #panel { grid-area: 1 / 2 / 3 / 3; max-height: none; min-height: 0; }
     #menu, #turn-card { top: 52px; right: 8px; width: min(430px, calc(100vw - 16px)); max-height: calc(100dvh - 112px); overflow-y: auto; }

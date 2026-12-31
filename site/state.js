@@ -2,7 +2,7 @@
  *
  * garden: {name, first and years: see rotation.js, heading, outline: points or null,
  *          zones: [{id, kind, name, points, crops: [key of crop: see crops.js]}],
- *          obstacles: [{id, kind, points, height, and radius or width}]}. Points are in metres on the plan: see geo.js. */
+ *          obstacles: [{id, kind, points, height, and radius or width, and crop for a fruit tree}]}. Points are in metres on the plan: see geo.js. */
 
 import { cropOf } from "./crops.js";
 import { say } from "./dom.js";
@@ -29,8 +29,10 @@ export const OBSTACLES = {
     shed: { label: "Abri", height: 2.5, most: 6, side: [3, 2] },
     wall: { label: "Mur", height: 2, most: 6, width: 0.25, long: 5 },
     fence: { label: "Clôture", height: 1.8, most: 3, width: 0.1, long: 5 },
+    mesh: { label: "Grillage", height: 1.2, most: 3, width: 0.1, long: 5, isClear: true },        // the sun goes through
     hedge: { label: "Haie", height: 2, most: 8, width: 0.8, long: 5 },
     tree: { label: "Arbre", height: 7, most: 30, radius: 2.5 },
+    fruitier: { label: "Arbre fruitier", height: 4, most: 30, radius: 2, crop: "pommier" },
     conifer: { label: "Conifère", height: 9, most: 30, radius: 1.8 },
 };
 
@@ -132,7 +134,7 @@ function save() {
 const isNumber = (value, most = 10000) => typeof value === "number" && Math.abs(value) <= most;
 const isLine = (points, least) => Array.isArray(points) && points.length >= least && points.length <= 500 && points.every((point) => Array.isArray(point) && point.length === 2 && point.every((each) => isNumber(each)));
 const text = (value, instead) => (typeof value === "string" ? value.slice(0, 60) : instead);
-const known = (crops) => (Array.isArray(crops) ? [...new Set(crops.filter((key) => cropOf(key)))] : []);
+const known = (crops) => (Array.isArray(crops) ? [...new Set(crops.filter((key) => cropOf(key) && !cropOf(key).tree))] : []);
 
 /** A garden that comes from outside, with only what this page knows. Throws when it isn't one. */
 export function checked(garden) {
@@ -147,10 +149,10 @@ export function checked(garden) {
         heading: garden.heading, outline: isLine(garden.outline, 3) ? garden.outline : null,
         zones: garden.zones.filter((zone) => zone && has(ZONES, zone.kind) && isLine(zone.points, 3))
             .map(({ id, kind, name, points, crops }) => ({ id: text(id, newId()), kind, name: text(name, ZONES[kind].label), points, crops: known(crops) })),
-        obstacles: garden.obstacles.filter((each) => each && has(OBSTACLES, each.kind) && isLine(each.points, OBSTACLES[each.kind].radius ? 1 : OBSTACLES[each.kind].width ? 2 : 3)).map(({ id, kind, points, height, radius, width }) => {
+        obstacles: garden.obstacles.filter((each) => each && has(OBSTACLES, each.kind) && isLine(each.points, OBSTACLES[each.kind].radius ? 1 : OBSTACLES[each.kind].width ? 2 : 3)).map(({ id, kind, points, height, radius, width, crop }) => {
             const model = OBSTACLES[kind];
             const size = (value, instead) => (isNumber(value, 100) && value > 0 ? value : instead);
-            return { id: text(id, newId()), kind, points, height: size(height, model.height), ...(model.radius && { radius: size(radius, model.radius) }), ...(model.width && { width: size(width, model.width) }) };
+            return { id: text(id, newId()), kind, points, height: size(height, model.height), ...(model.radius && { radius: size(radius, model.radius) }), ...(model.width && { width: size(width, model.width) }), ...(model.crop && { crop: cropOf(crop)?.tree ? crop : model.crop }) };
         }),
     };
 }
